@@ -2,7 +2,7 @@
 
 A small web app where a patient records up to four blood glucose readings a day and views daily, month-to-date and monthly reports.
 
-**Stack:** Node.js + Express API · PostgreSQL · React (Vite) · Jest/Supertest and Vitest/React Testing Library.
+**Stack:** Node.js + Express API · PostgreSQL · Redis · BullMQ · React (Vite) · Jest/Supertest and Vitest/React Testing Library.
 
 ![Dashboard](screenshots/02-dashboard.png)
 
@@ -12,7 +12,7 @@ A small web app where a patient records up to four blood glucose readings a day 
 - Add, view, edit and delete readings (date, time slot, value in mg/dl).
 - Validation with clear messages in the UI (and enforced again on the server and by database constraints).
 - Reports: highest, lowest, average (1 decimal) and count for **Daily**, **Month to date** and **Last month**, with an empty state; the daily report lists each reading with its slot.
-- Bonus included: pagination on `GET /readings`, line chart (Recharts), `docker-compose.yml` for PostgreSQL, React Testing Library tests for the reading form.
+- Bonus included: pagination on `GET /readings`, line chart (Recharts), full-stack `docker-compose.yml` (PostgreSQL, Redis, API, Client), React Testing Library tests for the reading form, Redis caching for reports (cleared on reading changes), BullMQ daily reminder job for users with fewer than 4 readings, and a Doctor role portal to view assigned patients' reports.
 
 ## Requirements
 
@@ -23,8 +23,8 @@ Node.js 18+ (`pnpm`) and PostgreSQL 14+ — or just Docker to run the full stack
 ### Option 1: Docker (recommended — starts everything)
 
 ```bash
-docker compose up -d --build             # starts PostgreSQL (5433), API (4000), and Client (5173)
-docker compose exec server pnpm db:seed  # optional: demo user + ~75 days of sample readings
+docker compose up -d --build             # starts PostgreSQL (5433), Redis (6379), API (4000), and Client (5173)
+docker compose exec server pnpm db:seed  # optional: demo patient + demo doctor + ~75 days of readings
 ```
 
 Open **http://localhost:5173** in your browser.
@@ -50,7 +50,11 @@ pnpm install
 pnpm dev                                  # http://localhost:5173
 ```
 
-**Demo login:** `demo@sweety.app` / `demo12345` (or click **Fill demo account** on the login page).
+**Demo logins:**
+- **Patient:** `demo@sweety.app` / `demo12345`
+- **Doctor:** `doctor@sweety.app` / `doctor12345` (assigned to `demo@sweety.app`)
+
+You can also click **Patient** or **Doctor** under *Demo accounts* on the login page.
 
 The seed starts from *yesterday*, so today is empty and you can try adding readings straight away.
 
@@ -75,6 +79,7 @@ cd client && pnpm test
 | --- | --- |
 | `PORT` | API port (default 4000) |
 | `DATABASE_URL` | PostgreSQL connection string |
+| `REDIS_URL` | Optional, Redis connection string for report caching and BullMQ reminders |
 | `JWT_SECRET` | Secret for signing tokens – use a long random string |
 | `JWT_EXPIRES_IN` | Token lifetime (default `7d`) |
 | `CLIENT_ORIGIN` | Allowed CORS origin (default `http://localhost:5173`) |
@@ -88,7 +93,7 @@ All routes except `/auth/register` and `/auth/login` need `Authorization: Bearer
 
 | Method & path | Description |
 | --- | --- |
-| `POST /auth/register` | `{ name, email, password }` → `{ token, user }` |
+| `POST /auth/register` | `{ name, email, password, role? }` (`role`: `patient` or `doctor`) → `{ token, user }` |
 | `POST /auth/login` | `{ email, password }` → `{ token, user }` |
 | `GET /auth/me` | Current user |
 | `GET /readings` | `?page=1&limit=20` plus optional `date`, `from`, `to` filters. Returns `{ data, page, limit, total, totalPages }` |
@@ -98,21 +103,26 @@ All routes except `/auth/register` and `/auth/login` need `Authorization: Bearer
 | `GET /reports/daily?date=` | Stats + list of that day's readings |
 | `GET /reports/month-to-date?date=` | 1st of the month → selected date |
 | `GET /reports/monthly?date=` | The whole month *before* the selected date's month |
+| `GET /doctor/patients` | *(Doctor)* List assigned patients |
+| `POST /doctor/patients` | *(Doctor)* `{ email }` — assign a patient to the doctor |
+| `GET /doctor/patients/:id/reports/:type?date=` | *(Doctor)* View an assigned patient's report |
+| `GET /doctor/patients/:id/readings` | *(Doctor)* View an assigned patient's readings |
 
 ## Project layout
 
 ```
 server/src
-  app.js · index.js · config.js · db.js
+  app.js · index.js · config.js · db.js · cache.js
   schema.sql · migrate.js · seed.js
   dates.js         date helpers + report date ranges (pure, unit-tested)
   validation.js    validation rules and exact error messages (pure, unit-tested)
+  jobs/reminders.js BullMQ daily reminder queue and worker
   middleware/auth.js
-  routes/auth.js · readings.js · reports.js
-server/tests       dates, validation and API integration tests
+  routes/auth.js · readings.js · reports.js · doctor.js
+server/tests       dates, validation, doctor, and API integration tests
 client/src
   App.jsx · api.js · validate.js · dates.js · slots.js
-  components/      AuthForm · DayLog · ReadingForm (+ test) · ReadingHistory · Reports · TrendChart
+  components/      AuthForm · DayLog · DoctorDashboard · ReadingForm (+ test) · ReadingHistory · Reports · TrendChart
 docker-compose.yml + server/Dockerfile + client/Dockerfile
 ```
 
@@ -136,5 +146,4 @@ docker-compose.yml + server/Dockerfile + client/Dockerfile
 - Let users set their own timezone and use it for "today" and the future-date check.
 - Request validation with a schema library (e.g. zod) shared by client and server.
 - End-to-end tests (Playwright) and tests for the API client and report components.
-- Cache report results (Redis) and add the doctor role.
 - CSV/PDF export of reports for doctor visits.
