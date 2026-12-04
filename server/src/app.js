@@ -10,6 +10,7 @@ app.get('/health', (req, res) => res.json({ ok: true }));
 app.use('/auth', require('./routes/auth'));
 app.use('/readings', require('./routes/readings'));
 app.use('/reports', require('./routes/reports'));
+app.use('/doctor', require('./routes/doctor'));
 
 app.use((req, res) => res.status(404).json({ error: 'Not found.' }));
 

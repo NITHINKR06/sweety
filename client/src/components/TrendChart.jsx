@@ -14,12 +14,14 @@ const COLORS = {
 };
 
 // One line per time slot, one point per day.
-export default function TrendChart({ from, to, version }) {
+export default function TrendChart({ from, to, version, patientId = null }) {
   const [rows, setRows] = useState([]);
 
   useEffect(() => {
     let cancelled = false;
-    api.listReadings(`?from=${from}&to=${to}&limit=200`)
+    const qs = `?from=${from}&to=${to}&limit=200`;
+    const req = patientId ? api.doctorReadings(patientId, qs) : api.listReadings(qs);
+    req
       .then((res) => {
         if (cancelled) return;
         const byDate = {};
@@ -31,7 +33,7 @@ export default function TrendChart({ from, to, version }) {
       })
       .catch(() => setRows([]));
     return () => { cancelled = true; };
-  }, [from, to, version]);
+  }, [from, to, version, patientId]);
 
   if (!rows.length) return null;
 

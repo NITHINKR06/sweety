@@ -3,7 +3,7 @@ import { api, setToken } from '../api.js';
 
 export default function AuthForm({ onAuthed }) {
   const [mode, setMode] = useState('login');
-  const [form, setForm] = useState({ name: '', email: '', password: '' });
+  const [form, setForm] = useState({ name: '', email: '', password: '', role: 'patient' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -27,10 +27,14 @@ export default function AuthForm({ onAuthed }) {
     }
   }
 
-  function fillDemo() {
+  function fillDemo(which = 'patient') {
     setMode('login');
     setError('');
-    setForm({ name: '', email: 'demo@sweety.app', password: 'demo12345' });
+    if (which === 'doctor') {
+      setForm({ name: '', email: 'doctor@sweety.app', password: 'doctor12345', role: 'doctor' });
+    } else {
+      setForm({ name: '', email: 'demo@sweety.app', password: 'demo12345', role: 'patient' });
+    }
   }
 
   const isLogin = mode === 'login';
@@ -73,15 +77,24 @@ export default function AuthForm({ onAuthed }) {
         </div>
 
         {!isLogin && (
-          <label>
-            Full name
-            <input
-              value={form.name}
-              onChange={set('name')}
-              autoComplete="name"
-              placeholder="e.g. Nithin Kumar"
-            />
-          </label>
+          <>
+            <label>
+              Full name
+              <input
+                value={form.name}
+                onChange={set('name')}
+                autoComplete="name"
+                placeholder="e.g. Nithin Kumar"
+              />
+            </label>
+            <label>
+              Account type
+              <select value={form.role} onChange={set('role')}>
+                <option value="patient">Patient (track my readings)</option>
+                <option value="doctor">Doctor (view assigned patients)</option>
+              </select>
+            </label>
+          </>
         )}
         <label>
           Email address
@@ -113,10 +126,16 @@ export default function AuthForm({ onAuthed }) {
 
         {isLogin && (
           <div className="demo-box">
-            <span>Just exploring?</span>
-            <button type="button" className="link" onClick={fillDemo}>
-              Fill demo account
-            </button>
+            <span>Demo accounts:</span>
+            <div className="demo-btns">
+              <button type="button" className="link" onClick={() => fillDemo('patient')}>
+                Patient
+              </button>
+              <span aria-hidden="true">·</span>
+              <button type="button" className="link" onClick={() => fillDemo('doctor')}>
+                Doctor
+              </button>
+            </div>
           </div>
         )}
 

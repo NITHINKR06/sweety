@@ -3,6 +3,7 @@ import { api, getToken, setToken } from './api.js';
 import { formatDate, shiftDate, todayString } from './dates.js';
 import AuthForm from './components/AuthForm.jsx';
 import DayLog from './components/DayLog.jsx';
+import DoctorDashboard from './components/DoctorDashboard.jsx';
 import ReadingForm from './components/ReadingForm.jsx';
 import ReadingHistory from './components/ReadingHistory.jsx';
 import Reports from './components/Reports.jsx';
@@ -26,6 +27,7 @@ export default function App() {
 
   if (checking) return <p className="loading">Loading…</p>;
   if (!user) return <AuthForm onAuthed={setUser} />;
+  if (user.role === 'doctor') return <DoctorDashboard user={user} onLogout={logout} />;
   return <Dashboard user={user} onLogout={logout} />;
 }
 

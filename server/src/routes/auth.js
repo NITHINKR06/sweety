@@ -7,7 +7,7 @@ const { validateRegistration } = require('../validation');
 const router = express.Router();
 const SALT_ROUNDS = 10;
 
-const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email });
+const publicUser = (u) => ({ id: u.id, name: u.name, email: u.email, role: u.role || 'patient' });
 
 router.post('/register', async (req, res, next) => {
   try {
@@ -16,12 +16,13 @@ router.post('/register', async (req, res, next) => {
 
     const name = String(req.body.name).trim();
     const email = String(req.body.email).trim().toLowerCase();
+    const role = req.body.role === 'doctor' ? 'doctor' : 'patient';
     const passwordHash = await bcrypt.hash(String(req.body.password), SALT_ROUNDS);
 
     try {
       const { rows } = await db.query(
-        'INSERT INTO users (name, email, password_hash) VALUES ($1, $2, $3) RETURNING id, name, email',
-        [name, email, passwordHash]
+        'INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, name, email, role',
+        [name, email, passwordHash, role]
       );
       return res.status(201).json({ token: signToken(rows[0]), user: publicUser(rows[0]) });
     } catch (err) {
@@ -57,9 +58,9 @@ router.post('/login', async (req, res, next) => {
 
 router.get('/me', requireAuth, async (req, res, next) => {
   try {
-    const { rows } = await db.query('SELECT id, name, email FROM users WHERE id = $1', [req.userId]);
+    const { rows } = await db.query('SELECT id, name, email, role FROM users WHERE id = $1', [req.userId]);
     if (!rows[0]) return res.status(401).json({ error: 'Please log in to continue.' });
-    res.json({ user: rows[0] });
+    res.json({ user: publicUser(rows[0]) });
   } catch (err) {
     next(err);
   }

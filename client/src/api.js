@@ -40,4 +40,8 @@ export const api = {
   updateReading: (id, body) => request(`/readings/${id}`, { method: 'PUT', body }),
   deleteReading: (id) => request(`/readings/${id}`, { method: 'DELETE' }),
   report: (type, date) => request(`/reports/${type}?date=${date}`),
+  doctorPatients: () => request('/doctor/patients'),
+  assignPatient: (email) => request('/doctor/patients', { method: 'POST', body: { email } }),
+  doctorReport: (patientId, type, date) => request(`/doctor/patients/${patientId}/reports/${type}?date=${date}`),
+  doctorReadings: (patientId, qs = '') => request(`/doctor/patients/${patientId}/readings${qs}`),
 };

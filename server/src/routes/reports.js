@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../db');
+const { getCachedReport, setCachedReport } = require('../cache');
 const { requireAuth } = require('../middleware/auth');
 const { isValidDateString, isFuture, todayString, reportRange } = require('../dates');
 
@@ -9,6 +10,9 @@ router.use(requireAuth);
 const TYPES = ['daily', 'month-to-date', 'monthly'];
 
 async function buildReport(userId, type, selected) {
+  const cached = await getCachedReport(userId, type, selected);
+  if (cached) return cached;
+
   const { from, to } = reportRange(type, selected);
 
   const { rows } = await db.query(
@@ -23,20 +27,23 @@ async function buildReport(userId, type, selected) {
   const s = rows[0];
   const report = { type, selectedDate: selected, from, to, count: s.count };
 
+  let result;
   if (s.count === 0) {
-    return { ...report, highest: null, lowest: null, average: null, readings: [] };
+    result = { ...report, highest: null, lowest: null, average: null, readings: [] };
+  } else {
+    result = { ...report, highest: s.highest, lowest: s.lowest, average: s.average };
+    if (type === 'daily') {
+      const list = await db.query(
+        `SELECT id, slot, value FROM readings WHERE user_id = $1 AND reading_date = $2
+         ORDER BY CASE slot WHEN 'morning' THEN 1 WHEN 'after_breakfast' THEN 2
+                            WHEN 'after_lunch' THEN 3 ELSE 4 END`,
+        [userId, selected]
+      );
+      result.readings = list.rows;
+    }
   }
-  const result = { ...report, highest: s.highest, lowest: s.lowest, average: s.average };
 
-  if (type === 'daily') {
-    const list = await db.query(
-      `SELECT id, slot, value FROM readings WHERE user_id = $1 AND reading_date = $2
-       ORDER BY CASE slot WHEN 'morning' THEN 1 WHEN 'after_breakfast' THEN 2
-                          WHEN 'after_lunch' THEN 3 ELSE 4 END`,
-      [userId, selected]
-    );
-    result.readings = list.rows;
-  }
+  await setCachedReport(userId, type, selected, result);
   return result;
 }
 
@@ -57,3 +64,5 @@ router.get('/:type', async (req, res, next) => {
 });
 
 module.exports = router;
+module.exports.buildReport = buildReport;
+module.exports.TYPES = TYPES;

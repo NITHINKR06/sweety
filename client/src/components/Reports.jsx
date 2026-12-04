@@ -10,7 +10,7 @@ const TABS = [
   { type: 'monthly', label: 'Last month', desc: 'The full calendar month before the selected date' },
 ];
 
-export default function Reports({ date, version, onQuickAdd }) {
+export default function Reports({ date, version, patientId = null, onQuickAdd }) {
   const [type, setType] = useState('daily');
   const [report, setReport] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -20,12 +20,13 @@ export default function Reports({ date, version, onQuickAdd }) {
     let cancelled = false;
     setLoading(true);
     setError('');
-    api.report(type, date)
+    const req = patientId ? api.doctorReport(patientId, type, date) : api.report(type, date);
+    req
       .then((r) => { if (!cancelled) setReport(r); })
       .catch((err) => { if (!cancelled) { setReport(null); setError(err.message); } })
       .finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [type, date, version]);
+  }, [type, date, version, patientId]);
 
   const activeTab = TABS.find((t) => t.type === type);
 
@@ -103,7 +104,9 @@ export default function Reports({ date, version, onQuickAdd }) {
                 </div>
               )}
 
-              {type !== 'daily' && <TrendChart from={report.from} to={report.to} version={version} />}
+              {type !== 'daily' && (
+                <TrendChart from={report.from} to={report.to} version={version} patientId={patientId} />
+              )}
             </>
           )}
         </div>

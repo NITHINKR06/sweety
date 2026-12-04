@@ -4,6 +4,7 @@ const migrate = require('./migrate');
 const { SLOT_KEYS } = require('./slots');
 
 const DEMO = { name: 'Demo Patient', email: 'demo@sweety.app', password: 'demo12345' };
+const DOCTOR = { name: 'Dr. Priya Nair', email: 'doctor@sweety.app', password: 'doctor12345' };
 const DAYS_BACK = 75; // covers the current month and the whole previous month
 
 const pad = (n) => String(n).padStart(2, '0');
@@ -46,6 +47,19 @@ async function seed() {
     }
   }
   console.log(`Seeded ${DEMO.email} / ${DEMO.password} with ${inserted} readings.`);
+
+  const docHash = await bcrypt.hash(DOCTOR.password, 10);
+  const docRes = await db.query(
+    `INSERT INTO users (name, email, password_hash, role) VALUES ($1, $2, $3, 'doctor')
+     ON CONFLICT (email) DO UPDATE SET password_hash = EXCLUDED.password_hash, role = 'doctor'
+     RETURNING id`,
+    [DOCTOR.name, DOCTOR.email, docHash]
+  );
+  await db.query(
+    'INSERT INTO doctor_patients (doctor_id, patient_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+    [docRes.rows[0].id, userId]
+  );
+  console.log(`Seeded ${DOCTOR.email} / ${DOCTOR.password} (doctor) assigned to ${DEMO.email}.`);
 }
 
 seed()
